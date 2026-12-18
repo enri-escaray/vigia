@@ -14,7 +14,7 @@ from vigia.vision.tamper import TamperStatus
 from vigia.vision.tracker import Track
 
 # Claves válidas en cualquier regla (además de los PARAMS propios de cada tipo).
-COMMON_KEYS = {"tipo", "nombre", "titulo", "severidad", "enfriamiento", "camaras", "zonas", "activo"}
+COMMON_KEYS = {"tipo", "nombre", "titulo", "severidad", "enfriamiento", "camaras", "zonas", "activo", "pendiente"}
 
 
 @dataclass
@@ -27,12 +27,16 @@ class RuleConfig:
     zones: list[str] = field(default_factory=list)
     params: dict[str, Any] = field(default_factory=dict)
     title: str | None = None  # título personalizado de la alerta (p. ej. "Peatón en la autopista")
+    # False: la alerta se registra ya reconocida (p. ej. la bienvenida a cada
+    # cliente), para que no se acumule como pendiente en el panel.
+    pending: bool = True
 
     def to_dict(self) -> dict:
         return {
             "tipo": self.type,
             "nombre": self.name,
             "titulo": self.title,
+            "pendiente": self.pending,
             "severidad": self.severity.label,
             "enfriamiento": self.cooldown,
             "camaras": self.cameras,
@@ -72,6 +76,7 @@ class RuleHit:
     tracks: list[Track] = field(default_factory=list)
     zone: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    pending: bool = True
 
 
 class Rule:
@@ -137,6 +142,7 @@ class Rule:
             tracks=list(tracks),
             zone=zone.name if zone else None,
             extra=extra,
+            pending=self.cfg.pending,
         )
 
     def relevant(self, ctx: FrameContext) -> list[Track]:

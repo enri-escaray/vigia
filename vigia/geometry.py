@@ -130,6 +130,12 @@ class Line:
         """> 0: lado de entrada (hacia donde apunta la flecha); < 0: lado opuesto."""
         return cross(self.a, self.b, p)
 
+    def distance(self, p: Point) -> float:
+        """Distancia con signo a la recta (mismo signo que `side`), en las
+        unidades de los puntos: en fracción de la imagen si están normalizados."""
+        length = math.hypot(self.b[0] - self.a[0], self.b[1] - self.a[1])
+        return self.side(p) / length if length else 0.0
+
     def crossing(self, prev: Point, curr: Point) -> int:
         """+1 si cruzó en sentido de entrada, -1 si fue de salida, 0 si no cruzó."""
         s1, s2 = self.side(prev), self.side(curr)

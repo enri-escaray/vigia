@@ -1,0 +1,232 @@
+# =============================================================================
+#  VIGÍA · local comercial con dos cámaras IP (por Wi-Fi o por cable Ethernet)
+#
+#  Preparado para dos TP-Link Tapo C320WS. Sirve igual para cualquier Tapo con
+#  RTSP (C310, C110, C210...): todas usan la misma dirección /stream1.
+#  Guía paso a paso: docs/conectar-camaras.md
+#
+#  El usuario, la clave y la IP de cada cámara NO van en este archivo: van en
+#  .env (junto a este YAML). Copie .env.example como .env y complete
+#  CAM_USUARIO, CAM_CLAVE, CAM_ENTRADA_IP y CAM_SALON_IP.
+#
+#  Uso:  python -m vigia validar -c config.comercio.yaml
+#        python -m vigia iniciar -c config.comercio.yaml --abrir
+# =============================================================================
+
+sistema:
+  nombre: "Vigía · Local"
+  datos: datos/comercio   # alertas (SQLite), capturas, clips y registro de este local
+  retencion_dias: 30      # se borran evidencias más antiguas (0 = nunca)
+  nivel_log: INFO
+
+web:
+  host: 127.0.0.1         # 0.0.0.0 para verlo desde el celular en la red del local
+  puerto: 8080
+  usuario: ""             # con host 0.0.0.0 defina usuario y clave: el panel pedirá contraseña
+  clave: ""
+
+deteccion:
+  tipo: auto              # auto | yolo | hog | movimiento
+  modelo: modelos/yolo11n.pt   # se descarga solo la primera vez (~6 MB)
+  confianza: 0.40         # si de noche (infrarrojo) no marca a las personas, baje a 0.30
+  tamano_imagen: 640
+  dispositivo: ""         # "" = automático, "cpu", "cuda:0"...
+  confianza_por_categoria:
+    arma: 0.50
+
+seguimiento:
+  confirmaciones: 3       # detecciones seguidas para confirmar un objeto
+  edad_max: 2.0           # segundos que se recuerda un objeto que dejó de verse
+  edad_max_por_categoria:
+    equipaje: 10
+
+grabacion:
+  clips: true
+  segundos_antes: 5
+  segundos_despues: 5
+  duracion_max: 30
+  calidad_jpeg: 80
+  ancho_clip: 960         # los clips ocupan ~0,65 MB por segundo a 960 px y 10 fps
+  espacio_max_gb: 5       # al superarse se borran los clips más viejos (0 = sin límite)
+
+# -----------------------------------------------------------------------------
+#  CÁMARAS. La dirección es la misma por Wi-Fi o por cable: solo cambia la IP
+#  si el router le asigna otra (ver la guía).
+#    /stream1 = imagen completa (2560×1440 en la C320WS). Vigía la reduce a
+#               "ancho_max" para analizarla.
+#    /stream2 = imagen de baja resolución. Úsela si el equipo va justo de CPU
+#               o el Wi-Fi es flojo: las capturas y los clips pierden detalle.
+#  Las zonas y líneas se dibujan desde el panel ("Zonas y líneas"), que las
+#  guarda en este archivo.
+# -----------------------------------------------------------------------------
+camaras:
+  - id: entrada
+    nombre: "Entrada y caja"
+    fuente: "rtsp://${CAM_USUARIO}:${CAM_CLAVE}@${CAM_ENTRADA_IP}:554/stream1"
+    fps: 10               # cuadros analizados por segundo
+    fps_deteccion: 8      # detecciones por segundo (más = más CPU); 8 para saludar apenas entran
+    fps_reposo: 1         # detecciones por segundo cuando la escena está quieta
+    ancho_max: 1280
+    rtsp_tcp: true        # RTSP por TCP: sin imagen rota aunque el Wi-Fi pierda paquetes
+    # Si esta cámara ve la vereda a través de la vidriera, dibuje sobre el
+    # vidrio una zona llamada "ignorar_vidriera": con el local cerrado, quien
+    # pase por afuera no disparará la alerta.
+    zonas: []
+    # «puerta»: umbral de la puerta de calle (abajo a la derecha de la imagen).
+    # La flecha del panel apunta hacia adentro: cruzar en ese sentido es una
+    # «entrada» y dispara la bienvenida. Ajústela en el panel («Zonas y líneas»).
+    lineas:
+      - nombre: puerta
+        puntos: [[0.8184, 0.7639], [0.9102, 1.0]]
+
+  # Desactivada: por ahora el local tiene una sola cámara. Cuando instale la
+  # segunda, complete CAM_SALON_IP en .env y cambie "activo: no" por "activo: si".
+  - id: salon
+    nombre: "Salón de ventas"
+    activo: no
+    fuente: "rtsp://${CAM_USUARIO}:${CAM_CLAVE}@${CAM_SALON_IP}:554/stream1"
+    fps: 10
+    fps_deteccion: 5
+    fps_reposo: 1
+    ancho_max: 1280
+    rtsp_tcp: true
+    zonas: []
+    lineas: []
+
+# -----------------------------------------------------------------------------
+#  MODALIDADES: cada una define qué se considera sospechoso y con qué gravedad.
+#  Reglas: intrusion, presencia, merodeo, cruce_linea, objeto_abandonado,
+#  objeto_peligroso, aglomeracion, carrera, caida, altercado, sabotaje.
+#  Una regla con "zonas" solo se aplica en las cámaras que tienen esa zona;
+#  sin "zonas" vigila toda la imagen. Severidades: baja, media, alta, critica.
+# -----------------------------------------------------------------------------
+modalidades:
+  inicial: auto           # auto = según horario; o el nombre de una modalidad
+  por_defecto: cerrado    # la que rige fuera del horario de atención
+  horario:
+    # HORARIO DE ATENCIÓN: ajústelo al de su local. Conviene empezar un rato
+    # antes de abrir y terminar un rato después de cerrar, para que su propia
+    # llegada o salida no dispare la alerta de "local cerrado".
+    - modalidad: abierto
+      dias: lun-sab
+      desde: "08:45"
+      hasta: "20:15"
+    # Si cierra al mediodía, reemplace el tramo anterior por dos:
+    # - modalidad: abierto
+    #   dias: lun-sab
+    #   desde: "08:45"
+    #   hasta: "13:15"
+    # - modalidad: abierto
+    #   dias: lun-sab
+    #   desde: "15:45"
+    #   hasta: "20:15"
+
+  definiciones:
+    abierto:
+      etiqueta: "Local abierto"
+      descripcion: "Horario de atención: armas, caídas, alguien que corre, peleas, local lleno, bolsos olvidados y zona de solo personal."
+      color: "#f59e0b"
+      reglas:
+        - tipo: objeto_peligroso
+          severidad: critica
+        - tipo: caida
+          severidad: alta
+        - tipo: carrera
+          titulo: "Alguien corre dentro del local"
+          severidad: media
+        - tipo: altercado
+          severidad: media        # experimental: puede confundirse con un abrazo efusivo
+        - tipo: aglomeracion
+          titulo: "Local lleno"
+          umbral: 6               # personas a la vista en una misma cámara
+          segundos: 10
+          severidad: media
+        - tipo: objeto_abandonado
+          titulo: "Bolso u objeto olvidado"
+          segundos: 120
+          severidad: media
+        # Solo se activa si dibuja una zona "solo_personal" (depósito, trastienda,
+        # detrás de una vitrina). Vigía no distingue al personal de los clientes:
+        # márquela donde nadie debería pasar mientras atiende.
+        - tipo: intrusion
+          titulo: "Alguien en la zona de solo personal"
+          zonas: [solo_personal]
+          severidad: media
+        - tipo: sabotaje
+          severidad: alta
+        # Bienvenida: quien cruza la línea «puerta» hacia adentro escucha la voz
+        # de bienvenida y arranca la música (ver notificaciones.bienvenida).
+        # Solo en esta modalidad: con el local cerrado, quien entra es una alerta.
+        - tipo: cruce_linea
+          nombre: bienvenida
+          titulo: "Bienvenida a un cliente"
+          lineas: [puerta]
+          direccion: entrada
+          # La puerta está pegada al borde de la imagen: al salir, el recuadro de la
+          # persona queda cortado y "tiembla" sobre la línea. El cruce solo cuenta
+          # si se aleja al menos un 5 % de la imagen del otro lado.
+          margen: 0.05
+          severidad: baja
+          enfriamiento: 10
+          pendiente: no          # se registra ya reconocida: no suma pendientes
+
+    cerrado:
+      etiqueta: "Local cerrado"
+      descripcion: "No debería haber nadie: cualquier persona dentro del local es una alerta crítica."
+      color: "#ef4444"
+      reglas:
+        - tipo: presencia
+          titulo: "Persona en el local cerrado"
+          severidad: critica
+        - tipo: objeto_peligroso
+          severidad: critica
+        - tipo: sabotaje          # incluye "sin señal": corte de luz, de cable o de Wi-Fi
+          severidad: critica
+
+    desarmado:
+      etiqueta: "Desarmado"
+      descripcion: "Para trabajar en el local fuera de horario: solo se protege la integridad de las cámaras. Al terminar, vuelva a Automático."
+      color: "#64748b"
+      reglas:
+        - tipo: sabotaje
+          severidad: media
+
+# -----------------------------------------------------------------------------
+#  NOTIFICACIONES (además del panel web, que siempre muestra todo)
+#  Con el local cerrado nadie escucha los pitidos del equipo: active Telegram
+#  para recibir la alerta con foto en el celular (ver la guía).
+# -----------------------------------------------------------------------------
+notificaciones:
+  severidad_minima: media
+  sonido:                 # pitidos en este equipo
+    activo: si
+    severidad_minima: alta
+  telegram:
+    activo: no
+    token: "${TELEGRAM_TOKEN}"
+    chat_id: "${TELEGRAM_CHAT_ID}"
+    enviar_foto: si
+  webhook:                # Slack, Discord, n8n, Home Assistant...
+    activo: no
+    url: "${VIGIA_WEBHOOK_URL}"
+  # Bienvenida a quien entra con el local abierto (regla «bienvenida»): primero
+  # la voz grabada y después la música en Brave, en una ventana aparte. Mientras
+  # esa ventana siga abierta no se abre otra; si la cierran, la próxima persona
+  # que entre la vuelve a abrir. No consulta ningún servicio: el audio ya está
+  # grabado en este equipo.
+  bienvenida:
+    activo: si
+    reglas: [bienvenida]
+    audio: sonidos/bienvenida.wav   # relativo a este archivo; solo .wav
+    voz_cada_seg: 20               # si entran varios juntos, una sola bienvenida
+    url: "https://www.youtube.com/watch?v=OmIPdFsWyOA&list=RDOmIPdFsWyOA&start_radio=1&t=0s"  # desde el segundo 0
+    navegador: brave               # o la ruta completa de brave.exe
+    volumen_musica: 25             # volumen de YouTube en esa ventana (0-100); la voz usa el de Windows
+  correo:
+    activo: no
+    servidor: smtp.gmail.com
+    puerto: 587
+    usuario: "${SMTP_USUARIO}"
+    clave: "${SMTP_CLAVE}"
+    destinatarios: ["${SMTP_DESTINO}"]
+    severidad_minima: alta

@@ -32,6 +32,24 @@ def test_example_config_is_valid():
     assert cfg.notifications.channels["sonido"]["severidad_minima"] == Severity.ALTA
 
 
+def test_shop_config_is_valid(monkeypatch):
+    """config.comercio.yaml: dos cámaras RTSP cuyo usuario, clave e IP salen del entorno (.env)."""
+    env = {"CAM_USUARIO": "vigiacam", "CAM_CLAVE": "Clave123", "CAM_ENTRADA_IP": "192.168.1.101", "CAM_SALON_IP": "192.168.1.102"}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    cfg = load_config(ROOT / "config.comercio.yaml")
+    assert {c.id: c.source for c in cfg.cameras} == {
+        "entrada": "rtsp://vigiacam:Clave123@192.168.1.101:554/stream1",
+        "salon": "rtsp://vigiacam:Clave123@192.168.1.102:554/stream1",
+    }
+    assert cfg.camera("entrada").safe_source == "rtsp://vigiacam:***@192.168.1.101:554/stream1"
+    assert set(cfg.modes.definitions) == {"abierto", "cerrado", "desarmado"}
+    # Fuera del horario de atención rige "cerrado": cualquier persona es una alerta crítica.
+    assert cfg.modes.default == "cerrado" and {e.mode for e in cfg.modes.schedule} == {"abierto"}
+    presence = cfg.modes.definitions["cerrado"].rules[0]
+    assert presence.type == "presencia" and presence.severity == Severity.CRITICA
+
+
 def test_defaults_are_filled():
     cfg = parse_config(minimal(), base_dir=Path("."))
     rule = cfg.modes.definitions["m"].rules[0]
