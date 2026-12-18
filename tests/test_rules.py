@@ -101,6 +101,34 @@ def test_line_crossing_direction_filter():
     assert len(only_out.evaluate(ctx(2, [person]))) == 1
 
 
+def test_line_margin_ignores_jitter_on_the_line():
+    """Un recuadro que tiembla sobre la línea no cuenta cruces; uno que se aleja, sí."""
+    line = Line("puerta", (0.5, 0.95), (0.5, 0.05))  # entrada = izquierda -> derecha
+    plain = build_rule(LineCrossingRule, lines={"puerta": line})
+    strict = build_rule(LineCrossingRule, lines={"puerta": line}, margen=0.05)
+    person = make_track(1, box_at(300, 600))
+    got = {"plain": [], "strict": []}
+    for t, x in enumerate([300, 480, 520, 480, 520, 480, 700], start=1):  # tiembla en x=500 y entra
+        move(person, box_at(x, 600), float(t))
+        got["plain"] += [h.extra["sentido"] for h in plain.evaluate(ctx(float(t), [person]))]
+        got["strict"] += [h.extra["sentido"] for h in strict.evaluate(ctx(float(t), [person]))]
+    assert got["strict"] == ["entrada"]
+    assert len(got["plain"]) > 1
+
+
+def test_line_crossing_counts_steps_from_before_the_track_was_confirmed():
+    """Quien entra rápido ya está adentro cuando la regla lo ve por primera vez."""
+    line = Line("puerta", (0.5, 0.95), (0.5, 0.05))
+    rule = build_rule(LineCrossingRule, lines={"puerta": line}, margen=0.05)
+    person = make_track(1, box_at(300, 600))
+    for t, x in enumerate([420, 560, 650], start=1):  # cruza antes de que la regla lo vea
+        move(person, box_at(x, 600), float(t))
+    hits = rule.evaluate(ctx(3.0, [person]))
+    assert [h.extra["sentido"] for h in hits] == ["entrada"]
+    move(person, box_at(700, 600), 4.0)
+    assert rule.evaluate(ctx(4.0, [person])) == []  # no se vuelve a contar
+
+
 def test_line_rule_skipped_without_lines():
     cfg = RuleConfig("cruce_linea", "cruce_linea", Severity.ALTA, 10, params={"lineas": ["puerta"]})
     assert LineCrossingRule.for_camera(cfg, "x", {}, {}) is None

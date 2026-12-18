@@ -10,6 +10,7 @@ dependencies = [
     "uvicorn>=0.27",
     "ruamel.yaml>=0.18",
     "requests>=2.31",
+    "websockets>=12",  # volumen de la música de bienvenida
 ]
 
 [project.optional-dependencies]

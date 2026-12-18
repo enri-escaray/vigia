@@ -417,7 +417,9 @@ async function loadAlerts(reset = true) {
 function onNewAlert(a) {
   if (state.alerts.has(a.id)) return;
   addAlert(a, true);
-  setPending(Number($("#chip-pending").dataset.count || 0) + 1);
+  // Las que llegan ya reconocidas (reglas con "pendiente: no", como la
+  // bienvenida) se muestran sin sumar pendientes ni pitar.
+  if (!a.reconocida) setPending(Number($("#chip-pending").dataset.count || 0) + 1);
   toast({
     title: a.titulo,
     text: `${a.camara} · ${a.mensaje}`,
@@ -425,7 +427,7 @@ function onNewAlert(a) {
     onClick: () => openAlert(a.id),
     timeout: a.nivel >= 4 ? 15000 : 7000,
   });
-  beep(a.severidad);
+  if (!a.reconocida) beep(a.severidad);
   const tile = state.tiles.get(a.camara_id);
   if (tile) {
     tile.el.classList.add("flash");

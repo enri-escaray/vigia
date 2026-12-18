@@ -577,6 +577,7 @@ def _parse_rule(raw: Any, mode: str, index: int) -> RuleConfig | None:
         cameras=[str(c) for c in _coerce(cameras, list, f"{path}.camaras")] if cameras else None,
         zones=[str(z) for z in _coerce(raw.get("zonas") or [], list, f"{path}.zonas")],
         params=params,
+        pending=_coerce(raw.get("pendiente", True), bool, f"{path}.pendiente"),
     )
 
 
@@ -635,7 +636,7 @@ def _parse_modes(sec: _Section) -> ModesConfig:
 def _parse_notifications(sec: _Section) -> NotificationsConfig:
     min_severity = _parse_severity(sec.get("severidad_minima", "media"), "notificaciones.severidad_minima")
     channels: dict[str, dict[str, Any]] = {}
-    for name in ("sonido", "webhook", "telegram", "correo"):
+    for name in ("sonido", "webhook", "telegram", "correo", "bienvenida"):
         raw = sec.get(name, None, dict)
         if raw is None:
             continue
@@ -686,6 +687,15 @@ def parse_config(data: dict, path: Path | None = None, base_dir: Path | None = N
         notifications=_parse_notifications(root.section("notificaciones")),
     )
     root.done()
+    welcome = cfg.notifications.channels.get("bienvenida")
+    if welcome is not None:
+        # Rutas relativas a la carpeta del archivo de configuración; la ventana de
+        # música usa un perfil propio dentro de la carpeta de datos.
+        if welcome.get("audio"):
+            audio = Path(str(welcome["audio"]))
+            welcome["audio"] = str(audio if audio.is_absolute() else cfg.base_dir / audio)
+        profile = Path(str(welcome.get("perfil_navegador") or "navegador-musica"))
+        welcome["perfil_navegador"] = str(profile if profile.is_absolute() else cfg.data_dir / profile)
     modes = cfg.modes
     for cam in cfg.cameras:
         if cam.mode and cam.mode not in modes.definitions:

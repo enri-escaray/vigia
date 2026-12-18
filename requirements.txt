@@ -4,5 +4,6 @@ fastapi>=0.110
 uvicorn>=0.27
 ruamel.yaml>=0.18
 requests>=2.31
+websockets>=12
 # Detector YOLO (recomendado). Instala PyTorch; sin él Vigía usa HOG o el detector de movimiento.
 ultralytics>=8.3

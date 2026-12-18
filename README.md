@@ -143,6 +143,15 @@ Para saber qué número tiene cada webcam: `python -m vigia camaras`.
 python -m vigia publicas --iniciar --abrir
 ```
 
+**d) Con cámaras IP, por Wi-Fi o por cable.** `config.comercio.yaml` está
+preparado para un local con dos cámaras por RTSP; el usuario, la clave y las
+IP van en `.env`. La guía [Conectar cámaras](docs/conectar-camaras.md) explica
+qué comprar y cómo conectarlas paso a paso:
+
+```bash
+python -m vigia iniciar -c config.comercio.yaml --abrir
+```
+
 El panel queda en <http://localhost:8080> (la demo y las cámaras públicas usan
 el puerto que indiques con `--puerto`).
 
@@ -412,7 +421,7 @@ o `critica`), `enfriamiento` (segundos sin repetir la misma alerta),
 | `intrusion` | `categorias` [persona], `segundos_min` 0.5 | alta / 30 s |
 | `presencia` | `categorias` [persona], `segundos_min` 1.0 | crítica / 60 s |
 | `merodeo` | `categorias` [persona], `segundos` 30, `tolerancia` 3 (s fuera de la zona sin reiniciar), `requiere_movimiento` false (solo objetos que llegaron moviéndose) | media / 120 s |
-| `cruce_linea` | `categorias` [persona], `lineas` [todas], `direccion` ambas \| entrada \| salida | alta / 10 s |
+| `cruce_linea` | `categorias` [persona], `lineas` [todas], `direccion` ambas \| entrada \| salida, `margen` [0]: fracción de la imagen que hay que alejarse de la línea para que el cruce cuente (evita cruces falsos si el recuadro tiembla sobre ella) | alta / 10 s |
 | `objeto_abandonado` | `categorias` [equipaje], `categorias_dueno` [persona], `segundos` 30, `distancia_dueno` 1.5 (alturas de persona), `movimiento_max` 0.5 (alturas del objeto), `requiere_dueno` true | alta / 300 s |
 | `objeto_peligroso` | `categorias` [arma], `confianza_min` 0.5, `detecciones_min` 3 | crítica / 60 s |
 | `aglomeracion` | `categorias` [persona], `umbral` 5, `segundos` 5 | media / 180 s |
@@ -558,6 +567,11 @@ python -m vigia iniciar [-c config.yaml] [--abrir] [--host 0.0.0.0] [--puerto 80
   **41 % de la CPU** (3,3 núcleos) y unos 550 MB. El modelo `yolo11s` del cruce
   es la mayor parte de la diferencia: si el equipo va justo, vuelve esa cámara a
   `yolo11n` o baja su `fps_deteccion` a 2.
+- Con `config.comercio.yaml` y dos cámaras IP **simuladas** por RTSP
+  (2560×1440 a 15 fps, H.264), en el mismo equipo: **23 % de la CPU** con la
+  escena vacía y **48 %** con personas a la vista todo el tiempo. Con la
+  transmisión chica (`/stream2`, 640×360) y personas a la vista: 35 %. El
+  detalle está en la [guía de cámaras IP](docs/conectar-camaras.md#11-cómo-se-probó).
 - Esa cifra incluye una optimización hecha durante la prueba. Al principio, los
   hilos de PyTorch de cada cámara se quedaban girando entre inferencias y el
   consumo era del **64 %**. Ahora duermen (`KMP_BLOCKTIME=1`,
@@ -615,10 +629,11 @@ pip install pytest httpx
 python -m pytest
 ```
 
-Son 98 pruebas y cubren: geometría, seguimiento (incluidos los casos reales
+Son 114 pruebas y cubren: geometría, seguimiento (incluidos los casos reales
 del cartel y la baliza), cada regla, sabotaje, horarios y modalidades,
 configuración (incluido el guardado de zonas sin perder comentarios),
-historial, anti-repetición, clips y límite de espacio, reconexión de una
+historial, anti-repetición, la bienvenida a clientes (con recorridos reales
+de la cámara del local), clips y límite de espacio, reconexión de una
 transmisión congelada, cliente de cámaras públicas, API web y una prueba de
 punta a punta que pasa el video de la demo por todo el sistema y verifica que
 aparezcan las alertas esperadas.
@@ -633,7 +648,7 @@ ni PyTorch, porque las pruebas no los usan.
 
 | Problema | Qué hacer |
 |---|---|
-| "No se pudo abrir la fuente" | Revisa la URL con VLC. En RTSP prueba `rtsp_tcp: true` y la contraseña. En webcams usa `python -m vigia camaras`. |
+| "No se pudo abrir la fuente" | Revisa la URL con VLC. En RTSP prueba `rtsp_tcp: true` y la contraseña: si la consola dice `401 Unauthorized`, el usuario o la clave están mal. Hay más casos en la [guía de cámaras IP](docs/conectar-camaras.md#10-si-algo-falla). En webcams usa `python -m vigia camaras`. |
 | La webcam la usa otro programa | Cierra Zoom, Teams, la app de Cámara, etc. |
 | Muchas falsas alarmas | Sube `deteccion.confianza` o `seguimiento.confirmaciones`, sube `segundos_min` / `segundos`, o achica las zonas. |
 | No detecta a nadie | Baja `confianza` (0.3), sube `tamano_imagen` (960) y verifica que el log diga `detector 'yolo11n'` (o el modelo que uses). |

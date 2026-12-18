@@ -76,6 +76,8 @@ class AlertManager:
             categories=sorted({tr.category for tr in hit.tracks}),
             extra=hit.extra,
         )
+        if not hit.pending:
+            alert.acknowledged, alert.acknowledged_at = True, t
         if frame is not None:
             alert.snapshot = self._save_snapshot(Annotator.highlight(frame, hit.tracks, hit.title), camera_id, t)
         if recorder is not None:

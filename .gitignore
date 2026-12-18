@@ -5,6 +5,7 @@ venv/
 .env
 datos/
 modelos/
-config.yaml.bak
-config.yaml.tmp
+*.yaml.bak
+*.yaml.tmp
 .pytest_cache/
+.claude/launch.json
